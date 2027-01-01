@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="btc-token" content="__SESSION_TOKEN__">
-  <title>BTC Wallet Lab — Offline Bitcoin Wallet Generator</title>
+  <title>BTC Wallet Lab — Future-Proof Bitcoin Wallet Generator &amp; Wiki</title>
   <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
@@ -13,11 +13,11 @@
       <div class="logo">&#8383;</div>
       <div>
         <h1>BTC Wallet Lab</h1>
-        <p class="subtitle">Offline Node.js Bitcoin Wallet Generator &bull; Localhost 127.0.0.1 Only</p>
+        <p class="subtitle">100% Client-Side Bitcoin Wallet Generator &bull; Electrum v2+ &amp; BIP-39 &bull; Output Descriptors &amp; Wiki</p>
       </div>
     </div>
     <div class="topbar-controls">
-      <span class="pill offline-pill" title="Bound strictly to 127.0.0.1 with strict CSP and zero external calls">OFFLINE &bull; AIR-GAP READY</span>
+      <span class="pill offline-pill" title="100% client-side in your browser — zero server calls, zero key transmission">CLIENT-SIDE &bull; ZERO UPLOAD</span>
       <select id="global-network" class="select-sm" title="Global Bitcoin Network">
         <option value="mainnet">Mainnet</option>
         <option value="testnet">Testnet (3/4)</option>
@@ -28,18 +28,68 @@
   </header>
 
   <nav class="tabs" id="tabs">
-    <button class="tab active" data-tab="hd">HD Wallet</button>
+    <button class="tab active" data-tab="electrum">Electrum &amp; Future-Proof</button>
+    <button class="tab" data-tab="hd">HD Wallet (BIP-39)</button>
     <button class="tab" data-tab="single">Single Key &amp; Addresses</button>
     <button class="tab" data-tab="inspect">Inspect &amp; BIP-85</button>
     <button class="tab" data-tab="multisig">Multisig Vault</button>
     <button class="tab" data-tab="backup">Backup / BIP-38 / Shamir</button>
     <button class="tab" data-tab="signing">Sign / Verify &amp; PSBT</button>
     <button class="tab" data-tab="algo">Algorithms / QR / Vanity</button>
+    <button class="tab" data-tab="wiki">&#128214; Wiki &amp; Docs</button>
   </nav>
 
   <main class="container">
-    <!-- TAB 1: HD WALLET -->
-    <section class="panel active" id="tab-hd">
+    <!-- TAB 0: ELECTRUM & FUTURE-PROOF -->
+    <section class="panel active" id="tab-electrum">
+      <div class="card">
+        <h2>Future-Proof Electrum v2+ Versioned Seeds &amp; Recovery Kit</h2>
+        <div class="info-banner">
+          <strong>Why Electrum warns about BIP-39:</strong> Electrum shows <em>&ldquo;may not be supported in future versions&rdquo;</em> for BIP-39 because BIP-39 lacks an embedded version prefix and couples checksums to a fixed wordlist.
+          Generate a <strong>native Electrum v2+ seed (prefix <code>100</code> SegWit or <code>01</code> Standard)</strong> below to restore directly in Electrum with <strong>ZERO warnings</strong> &mdash; or create a <strong>Future-Proof Recovery Kit</strong> combining Electrum + BIP-39 + BIP-380 Output Descriptors!
+        </div>
+        <div class="grid-4 mt">
+          <label>Electrum Seed Type
+            <select id="el-type">
+              <option value="segwit" selected>SegWit Native P2WPKH (prefix 100, bc1q...)</option>
+              <option value="standard">Standard Legacy P2PKH (prefix 01, 1...)</option>
+            </select>
+          </label>
+          <label>Words
+            <select id="el-words">
+              <option value="12" selected>12 words (132-bit, default)</option>
+              <option value="24">24 words (264-bit)</option>
+            </select>
+          </label>
+          <label>Addresses / Chain
+            <input id="el-count" type="number" min="1" max="50" value="5">
+          </label>
+          <label>Optional Passphrase (Seed Extension)
+            <input id="el-passphrase" type="password" placeholder="Leave blank for none">
+          </label>
+        </div>
+        <div class="grid-2 mt">
+          <label>Restore Existing Electrum Seed (optional)
+            <textarea id="el-mnemonic-in" rows="2" placeholder="Paste any Electrum seed phrase to restore or detect type..."></textarea>
+          </label>
+          <label>Optional Extra Entropy (mixed with OS/Browser CSPRNG)
+            <input id="el-extra-entropy" type="text" placeholder="Any random text / dice rolls (only adds entropy)">
+          </label>
+        </div>
+        <div class="actions mt">
+          <button class="btn primary" id="btn-el-generate">Generate / Restore Electrum Wallet</button>
+          <button class="btn" id="btn-el-kit">Generate Full Future-Proof Recovery Kit</button>
+          <button class="btn" id="btn-el-detect">Detect Seed Type (Electrum vs BIP-39)</button>
+          <button class="btn" id="btn-el-paper">Printable Electrum Paper Wallet</button>
+          <button class="btn" id="btn-el-compare">Compare Standards</button>
+          <button class="btn" id="btn-el-open-wiki">Read Future-Proof Wiki Guide</button>
+        </div>
+      </div>
+      <div id="el-output" class="mt"></div>
+    </section>
+
+    <!-- TAB 1: HD WALLET (BIP-39) -->
+    <section class="panel" id="tab-hd">
       <div class="card">
         <h2>HD Wallet Generator (BIP-39 + BIP-32 + BIP-44 / 49 / 84 / 86)</h2>
         <div class="grid-4">
@@ -66,7 +116,7 @@
           <label>Optional BIP-39 Passphrase (25th word)
             <input id="hd-passphrase" type="password" placeholder="Leave blank for none">
           </label>
-          <label>Optional Extra Entropy (mixed with OS CSPRNG)
+          <label>Optional Extra Entropy (mixed with CSPRNG)
             <input id="hd-extra-entropy" type="text" placeholder="Any random text / dice rolls (only adds entropy)">
           </label>
         </div>
@@ -102,7 +152,7 @@
       <div class="card">
         <h2>Single Private / Public Key &amp; All Address Types</h2>
         <div class="grid-2">
-          <label>Import Private Key (Hex, WIF, Decimal, Binary, or Mini Key — leave blank for CSPRNG)
+          <label>Import Private Key (Hex, WIF, Decimal, Binary, or Mini Key &mdash; leave blank for CSPRNG)
             <input id="single-key-in" type="text" placeholder="Leave blank to generate fresh CSPRNG key">
           </label>
           <label>Optional Extra Entropy (for fresh CSPRNG key)
@@ -158,8 +208,8 @@
             </label>
             <label>Chain
               <select id="wo-change">
-                <option value="0">0 — Receive</option>
-                <option value="1">1 — Change</option>
+                <option value="0">0 &mdash; Receive</option>
+                <option value="1">1 &mdash; Change</option>
               </select>
             </label>
           </div>
@@ -172,12 +222,12 @@
       </div>
 
       <div class="card mt">
-        <h2>BIP-39 Mnemonic Validator &amp; BIP-85 Deterministic Child Entropy</h2>
-        <label>BIP-39 Mnemonic Phrase
-          <textarea id="mnem-val-in" rows="2" placeholder="Enter 12-24 words to validate, check typos, inspect entropy, or derive BIP-85 children"></textarea>
+        <h2>BIP-39 / Electrum Validator &amp; BIP-85 Deterministic Child Entropy</h2>
+        <label>Mnemonic Phrase (BIP-39 or Electrum v2+)
+          <textarea id="mnem-val-in" rows="2" placeholder="Enter 12-24 words to validate, detect Electrum version prefix, inspect entropy, or derive BIP-85 children"></textarea>
         </label>
         <div class="grid-4 mt">
-          <label>BIP-39 Passphrase
+          <label>Passphrase
             <input id="mnem-val-pass" type="password" placeholder="Optional">
           </label>
           <label>BIP-85 App
@@ -200,7 +250,7 @@
           </label>
         </div>
         <div class="actions mt">
-          <button class="btn primary" id="btn-mnem-validate">Validate Mnemonic + Seed</button>
+          <button class="btn primary" id="btn-mnem-validate">Validate Mnemonic + Electrum Check</button>
           <button class="btn" id="btn-bip85-derive">Derive BIP-85 Child</button>
         </div>
         <div id="mnem-output" class="mt"></div>
@@ -254,7 +304,7 @@
         <h2>Encrypted Wallet Vault Backup (AES-256-GCM + scrypt)</h2>
         <div class="grid-2">
           <div>
-            <label>Wallet JSON to Encrypt (auto-populated from HD / Multisig tabs)
+            <label>Wallet JSON to Encrypt (auto-populated from Electrum / HD / Multisig tabs)
               <textarea id="bk-wallet-in" rows="5" placeholder='{"mnemonic":"..."}'></textarea>
             </label>
             <div class="grid-2 mt">
@@ -304,7 +354,7 @@
         <div class="card">
           <h2>Shamir Secret Sharing (GF(256), BSM1 Checksummed)</h2>
           <label>Secret to Split (seed phrase, WIF, or text)
-            <textarea id="sss-secret" rows="2" placeholder="Paste BIP-39 phrase or private key..."></textarea>
+            <textarea id="sss-secret" rows="2" placeholder="Paste BIP-39 / Electrum phrase or private key..."></textarea>
           </label>
           <div class="grid-2 mt">
             <label>Threshold (M)
@@ -377,7 +427,7 @@
             <textarea id="psbt-in" rows="4" placeholder="cHNidP8B..."></textarea>
           </label>
           <label class="mt">Private Key (WIF / Hex, only for signing)
-            <input id="psbt-key" type="password" placeholder="Optional — only to sign">
+            <input id="psbt-key" type="password" placeholder="Optional &mdash; only to sign">
           </label>
           <div class="actions mt">
             <button class="btn primary" id="btn-psbt-inspect">Inspect PSBT</button>
@@ -492,10 +542,10 @@
         </div>
 
         <div class="card">
-          <h2>Vanity Address Generator (Multi-Core Workers)</h2>
+          <h2>Vanity Address Generator (Browser / Client-Side)</h2>
           <div class="grid-2">
             <label>Pattern (excl. 1/3/bc1q/bc1p)
-              <input id="van-pattern" type="text" value="sat" maxlength="6">
+              <input id="van-pattern" type="text" value="qq" maxlength="5">
             </label>
             <label>Address Type
               <select id="van-type">
@@ -513,7 +563,7 @@
               </select>
             </label>
             <label>Max Attempts
-              <input id="van-max" type="number" min="1000" max="1000000" value="250000">
+              <input id="van-max" type="number" min="1000" max="500000" value="100000">
             </label>
           </div>
           <div class="actions mt">
@@ -523,6 +573,18 @@
           <div id="van-output" class="mt"></div>
         </div>
       </div>
+    </section>
+
+    <!-- TAB 8: INTERACTIVE WIKI & DOCS -->
+    <section class="panel" id="tab-wiki">
+      <div class="card">
+        <h2>&#128214; Complete Wiki &amp; Documentation</h2>
+        <div class="wiki-toolbar">
+          <input id="wiki-search" type="text" placeholder="Search functions, methods, key formats, addresses, Electrum, BIP-39, CLI flags...">
+          <div id="wiki-cats" class="wiki-cats"></div>
+        </div>
+      </div>
+      <div id="wiki-output" class="mt"></div>
     </section>
   </main>
 

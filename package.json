@@ -17,6 +17,8 @@
     "start": "node bin/btc-wallet.js",
     "cli": "node bin/btc-wallet.js",
     "web": "node bin/btc-wallet.js serve",
+    "build:web": "node scripts/build-web.mjs",
+    "docs:wiki": "node scripts/generate-wiki-md.mjs",
     "test": "node --test tests/*.test.js"
   },
   "keywords": [
@@ -42,6 +44,8 @@
   "dependencies": {
     "@bitcoinerlab/secp256k1": "^2.0.0",
     "@inquirer/prompts": "^8.8.2",
+    "@noble/ciphers": "^2.5.0",
+    "@noble/hashes": "^2.5.1",
     "@scure/bip39": "^2.5.0",
     "bech32": "^2.0.0",
     "bip32": "^5.0.1",
@@ -52,5 +56,9 @@
     "ecpair": "^3.0.2",
     "qrcode": "^1.5.4",
     "wif": "^5.0.0"
+  },
+  "devDependencies": {
+    "buffer": "^6.0.3",
+    "esbuild": "^0.28.2"
   }
 }

@@ -1,5 +1,5 @@
 import { sha256 } from './algorithms.js';
-import { secureRandomBytes } from './security.js';
+import { secureRandomBytes } from './security-core.js';
 import { bytesToHex, hexToBytes, utf8ToBytes, bytesToUtf8 } from './utils.js';
 
 /**

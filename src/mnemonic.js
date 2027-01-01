@@ -15,7 +15,7 @@ import { wordlist as portuguese } from '@scure/bip39/wordlists/portuguese.js';
 import { wordlist as simplifiedChinese } from '@scure/bip39/wordlists/simplified-chinese.js';
 import { wordlist as traditionalChinese } from '@scure/bip39/wordlists/traditional-chinese.js';
 import { sha256 } from './algorithms.js';
-import { secureRandomBytes, entropyFromPhysicalInput } from './security.js';
+import { secureRandomBytes, entropyFromPhysicalInput } from './security-core.js';
 import { bytesToHex, hexToBytes, bytesToBinary } from './utils.js';
 
 export const WORDLISTS = {

@@ -84,22 +84,32 @@ export function bytesToUtf8(bytes) {
 }
 
 /**
- * Convert bytes to Base64 string.
+ * Convert bytes to Base64 string (isomorphic: works in Node.js and browsers).
  * @param {Uint8Array} bytes
  * @returns {string}
  */
 export function bytesToBase64(bytes) {
-  return Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString('base64');
+  const b = toBytes(bytes);
+  let binary = '';
+  const chunkSize = 0x8000;
+  for (let i = 0; i < b.length; i += chunkSize) {
+    binary += String.fromCharCode(...b.subarray(i, i + chunkSize));
+  }
+  return btoa(binary);
 }
 
 /**
- * Convert Base64 string to Uint8Array.
+ * Convert Base64 string to Uint8Array (isomorphic: works in Node.js and browsers).
  * @param {string} b64
  * @returns {Uint8Array}
  */
 export function base64ToBytes(b64) {
-  const buf = Buffer.from(b64.trim(), 'base64');
-  return new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength).slice();
+  const binary = atob(String(b64).trim());
+  const out = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) {
+    out[i] = binary.charCodeAt(i);
+  }
+  return out;
 }
 
 /**
@@ -378,7 +388,11 @@ export function escapeHtml(str) {
 /**
  * Minimal ANSI color helper respecting NO_COLOR and TTY detection.
  */
-const useColor = !process.env.NO_COLOR && Boolean(process.stdout.isTTY);
+const useColor =
+  typeof process !== 'undefined' &&
+  Boolean(process.env) &&
+  !process.env.NO_COLOR &&
+  Boolean(process.stdout?.isTTY);
 const wrapAnsi = (code, s) => (useColor ? `\x1b[${code}m${s}\x1b[0m` : String(s));
 
 export const c = {

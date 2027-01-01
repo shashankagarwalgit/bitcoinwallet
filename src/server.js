@@ -26,6 +26,12 @@ import {
   deriveWatchOnlyFromXpub,
   generateFullHDWallet,
 } from './hd.js';
+import {
+  generateElectrumWallet,
+  detectElectrumSeedType,
+  buildFutureProofRecoveryKit,
+  getFutureProofComparison,
+} from './electrum.js';
 import { deriveBip85Mnemonic, deriveBip85Wif, deriveBip85Xprv, deriveBip85Hex } from './bip85.js';
 import { encryptBip38, decryptBip38 } from './bip38.js';
 import { generateMultisigVault, deriveMultisigFromXpubs, createMultisigAddress } from './multisig.js';
@@ -47,7 +53,10 @@ import { assessPasswordStrength, estimateEntropy } from './security.js';
 import { bytesToHex, utf8ToBytes } from './utils.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const PUBLIC_DIR = path.resolve(__dirname, '../public');
+const DOCS_DIR = path.resolve(__dirname, '../docs');
+const PUBLIC_DIR = fs.existsSync(path.join(DOCS_DIR, 'index.html'))
+  ? DOCS_DIR
+  : path.resolve(__dirname, '../public');
 const MAX_BODY_BYTES = 2 * 1024 * 1024; // 2 MB
 
 const MIME_TYPES = {
@@ -126,7 +135,36 @@ async function handleApi(pathname, body) {
         networks: listNetworks(),
         languages: listLanguages(),
         algorithms: getAlgorithmOverview(),
+        futureProof: getFutureProofComparison(),
       };
+
+    case '/api/electrum/generate':
+      return generateElectrumWallet({
+        seedType: body.seedType || 'segwit',
+        words: Number(body.words || 12),
+        mnemonic: body.mnemonic || undefined,
+        passphrase: body.passphrase || '',
+        network: body.network || 'mainnet',
+        addressCount: Math.min(Math.max(Number(body.addressCount ?? 5), 1), 50),
+        extraEntropy: body.extraEntropy || undefined,
+      });
+
+    case '/api/electrum/detect':
+      return detectElectrumSeedType(body.mnemonic || '');
+
+    case '/api/electrum/recovery-kit':
+      return buildFutureProofRecoveryKit({
+        network: body.network || 'mainnet',
+        passphrase: body.passphrase || '',
+        electrumSeedType: body.electrumSeedType || 'segwit',
+        electrumWords: Number(body.electrumWords || 12),
+        bip39Words: Number(body.bip39Words || 24),
+        language: body.language || 'english',
+        addressCount: Math.min(Math.max(Number(body.addressCount ?? 3), 1), 25),
+      });
+
+    case '/api/electrum/compare':
+      return getFutureProofComparison();
 
     case '/api/wallet/hd':
       return generateFullHDWallet({
@@ -480,7 +518,10 @@ export function startServer(options = {}) {
       res.setHeader('Content-Type', MIME_TYPES[ext] || 'application/octet-stream');
 
       if (safePath === '/index.html') {
-        const html = fs.readFileSync(resolved, 'utf8').replace('__SESSION_TOKEN__', sessionToken);
+        const html = fs
+          .readFileSync(resolved, 'utf8')
+          .replace('__SESSION_TOKEN__', sessionToken)
+          .replace('content="client-only-static"', `content="${sessionToken}"`);
         res.writeHead(200);
         res.end(html);
         return;

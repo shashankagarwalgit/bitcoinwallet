@@ -1,11 +1,15 @@
-const TOKEN = document.querySelector('meta[name="btc-token"]')?.content || '';
+import { dispatchLocal } from './client-engine.js';
+import { WIKI_CATEGORIES, WIKI_SECTIONS } from './wiki-data.js';
+
 const $ = (id) => document.getElementById(id);
 
+let lastElectrumWallet = null;
 let lastHdWallet = null;
 let lastSingleWallet = null;
 let lastMultisigVault = null;
 let lastBackupEnvelope = null;
 let hideSecrets = false;
+let activeWikiCategory = 'all';
 
 function toast(msg, isError = false) {
   const el = $('toast');
@@ -16,19 +20,11 @@ function toast(msg, isError = false) {
   toast._t = setTimeout(() => el.classList.add('hidden'), 2800);
 }
 
-async function api(route, payload = null) {
-  const opts = {
-    method: payload === null ? 'GET' : 'POST',
-    headers: { 'X-Session-Token': TOKEN },
-  };
-  if (payload !== null) {
-    opts.headers['Content-Type'] = 'application/json';
-    opts.body = JSON.stringify(payload);
-  }
-  const res = await fetch(route, opts);
-  const data = await res.json();
-  if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
-  return data;
+/**
+ * 100% client-side execution via src/browser.js (works on GitHub Pages, offline files, and localhost!).
+ */
+async function api(route, payload = {}) {
+  return dispatchLocal(route, payload || {});
 }
 
 function getNetwork() {
@@ -88,17 +84,107 @@ function openPaperWalletHtml(html) {
   setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
 
-// Tab switching
+function switchTab(tabId) {
+  document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('active', b.dataset.tab === tabId));
+  document.querySelectorAll('.panel').forEach((p) => p.classList.toggle('active', p.id === `tab-${tabId}`));
+}
+
 document.querySelectorAll('.tab').forEach((btn) => {
-  btn.addEventListener('click', () => {
-    document.querySelectorAll('.tab').forEach((b) => b.classList.remove('active'));
-    document.querySelectorAll('.panel').forEach((p) => p.classList.remove('active'));
-    btn.classList.add('active');
-    $(`tab-${btn.dataset.tab}`).classList.add('active');
-  });
+  btn.addEventListener('click', () => switchTab(btn.dataset.tab));
 });
 
-// Load metadata (languages, etc.)
+// --- WIKI RENDERER ---
+function renderWikiCategories() {
+  const container = $('wiki-cats');
+  clearEl(container);
+  const allCats = [{ id: 'all', label: 'All Sections' }, ...WIKI_CATEGORIES];
+  for (const cat of allCats) {
+    container.appendChild(
+      mk('button', {
+        className: `wiki-cat${activeWikiCategory === cat.id ? ' active' : ''}`,
+        text: cat.label,
+        onClick: () => {
+          activeWikiCategory = cat.id;
+          renderWikiCategories();
+          renderWikiArticles();
+        },
+      }),
+    );
+  }
+}
+
+function renderWikiArticles() {
+  const out = $('wiki-output');
+  clearEl(out);
+  const query = ($('wiki-search').value || '').trim().toLowerCase();
+
+  const matches = WIKI_SECTIONS.filter((sec) => {
+    if (activeWikiCategory !== 'all' && sec.category !== activeWikiCategory) return false;
+    if (!query) return true;
+    const hay = [
+      sec.title,
+      sec.summary,
+      ...(sec.paragraphs || []),
+      ...(sec.bullets || []),
+      sec.code || '',
+      sec.table ? sec.table.headers.join(' ') + ' ' + sec.table.rows.map((r) => r.join(' ')).join(' ') : '',
+    ]
+      .join(' ')
+      .toLowerCase();
+    return hay.includes(query);
+  });
+
+  if (matches.length === 0) {
+    out.appendChild(mk('div', { className: 'card wiki-empty', text: `No wiki entries matched "${query}".` }));
+    return;
+  }
+
+  for (const sec of matches) {
+    const art = mk('article', { className: 'wiki-article', id: `wiki-${sec.id}` });
+    art.appendChild(mk('h3', { text: sec.title }));
+    if (sec.summary) art.appendChild(mk('p', { className: 'wiki-summary', text: sec.summary }));
+    for (const p of sec.paragraphs || []) {
+      art.appendChild(mk('p', { text: p }));
+    }
+    if (sec.bullets?.length) {
+      const ul = mk('ul');
+      for (const b of sec.bullets) ul.appendChild(mk('li', { text: b }));
+      art.appendChild(ul);
+    }
+    if (sec.table) {
+      const wrap = mk('div', { className: 'wiki-table-wrap' });
+      const tbl = mk('table', { className: 'wiki-table' });
+      const thead = mk('thead');
+      const htr = mk('tr');
+      for (const h of sec.table.headers) htr.appendChild(mk('th', { text: h }));
+      thead.appendChild(htr);
+      tbl.appendChild(thead);
+      const tbody = mk('tbody');
+      for (const row of sec.table.rows) {
+        const tr = mk('tr');
+        for (const cell of row) tr.appendChild(mk('td', { text: cell }));
+        tbody.appendChild(tr);
+      }
+      tbl.appendChild(tbody);
+      wrap.appendChild(tbl);
+      art.appendChild(wrap);
+    }
+    if (sec.code) {
+      art.appendChild(
+        mk('div', { className: 'wiki-code-head' }, [
+          mk('span', { text: 'Example' }),
+          copyBtn(sec.code, 'Copy Code'),
+        ]),
+      );
+      art.appendChild(mk('pre', { className: 'json', text: sec.code }));
+    }
+    out.appendChild(art);
+  }
+}
+
+$('wiki-search').addEventListener('input', renderWikiArticles);
+
+// --- INITIALIZATION ---
 async function init() {
   try {
     const meta = await api('/api/meta');
@@ -108,11 +194,156 @@ async function init() {
       langSel.appendChild(mk('option', { value: lang, text: lang }));
     }
     langSel.value = 'english';
+    renderWikiCategories();
+    renderWikiArticles();
   } catch (err) {
     toast(`Initialization error: ${err.message}`, true);
   }
 }
 
+// --- ELECTRUM & FUTURE-PROOF ---
+function renderElectrumWallet(wallet) {
+  const out = $('el-output');
+  clearEl(out);
+  const card = mk('div', { className: 'card' });
+  card.appendChild(
+    mk('div', { className: 'acct-header' }, [
+      mk('div', { className: 'acct-title', text: `${wallet.standard} — ZERO Electrum Warnings` }),
+      copyBtn(wallet.mnemonic, 'Copy Electrum Seed'),
+    ]),
+  );
+
+  const grid = mk('div', { className: 'word-grid' });
+  wallet.mnemonic.split(' ').forEach((w, i) => {
+    grid.appendChild(mk('div', { className: 'word-chip' }, [mk('span', { className: 'idx', text: String(i + 1) }), mk('span', { text: w })]));
+  });
+  card.appendChild(grid);
+
+  const tbl = mk('table', { className: 'kv-table mt' });
+  const rows = [
+    ['Network', wallet.network, false],
+    ['Seed Version Prefix', `${wallet.seedPrefix} (${wallet.electrumSeedType}) — ${wallet.versionHashHex}`, false],
+    ['Derivation Path', wallet.derivationPath, false],
+    ['Master Fingerprint', wallet.masterFingerprint, false],
+    ['Salt Mode', wallet.saltMode, false],
+    [wallet.accountSlip0132PubPrefix, wallet.accountSlip0132Pub, false],
+    [wallet.accountSlip0132PrvPrefix, wallet.accountSlip0132Prv, true],
+    ['Receive Descriptor', wallet.receiveDescriptor, false],
+    ['Change Descriptor', wallet.changeDescriptor, false],
+  ];
+  for (const [k, v, sec] of rows) {
+    tbl.appendChild(
+      mk('tr', {}, [
+        mk('th', { text: k }),
+        mk('td', { className: sec ? 'secret-text' : '' }, [v, ' ', copyBtn(v, 'Copy')]),
+      ]),
+    );
+  }
+  card.appendChild(tbl);
+
+  const guide = mk('div', { className: 'ok-box mt' });
+  guide.appendChild(mk('strong', { text: 'How to restore in Electrum with ZERO warnings:' }));
+  const ul = mk('ul', { style: 'margin:6px 0 0;padding-left:20px;' });
+  for (const step of wallet.electrumRestoreGuide) ul.appendChild(mk('li', { text: step }));
+  guide.appendChild(ul);
+  card.appendChild(guide);
+
+  card.appendChild(mk('h3', { text: 'Receiving Addresses' }));
+  const at = mk('table', { className: 'kv-table' });
+  for (const a of wallet.receiveAddresses) {
+    at.appendChild(
+      mk('tr', {}, [
+        mk('th', { text: `#${a.index} (${a.path})` }),
+        mk('td', {}, [
+          mk('div', {}, [mk('strong', { text: a.address }), ' ', copyBtn(a.address, 'Copy')]),
+          mk('div', { className: 'secret-text', text: `WIF: ${a.wif}` }),
+        ]),
+      ]),
+    );
+  }
+  card.appendChild(at);
+  out.appendChild(card);
+}
+
+$('btn-el-generate').addEventListener('click', async () => {
+  try {
+    toast('Finding versioned Electrum seed...');
+    lastElectrumWallet = await api('/api/electrum/generate', {
+      seedType: $('el-type').value,
+      words: Number($('el-words').value),
+      addressCount: Number($('el-count').value),
+      passphrase: $('el-passphrase').value,
+      mnemonic: $('el-mnemonic-in').value.trim() || undefined,
+      extraEntropy: $('el-extra-entropy').value || undefined,
+      network: getNetwork(),
+    });
+    renderElectrumWallet(lastElectrumWallet);
+    $('bk-wallet-in').value = JSON.stringify(lastElectrumWallet, null, 2);
+    toast(`Electrum (${lastElectrumWallet.seedPrefix}) wallet ready`);
+  } catch (e) {
+    toast(e.message, true);
+  }
+});
+
+$('btn-el-kit').addEventListener('click', async () => {
+  try {
+    toast('Building Future-Proof Recovery Kit...');
+    const kit = await api('/api/electrum/recovery-kit', {
+      network: getNetwork(),
+      passphrase: $('el-passphrase').value,
+      electrumSeedType: $('el-type').value,
+      electrumWords: Number($('el-words').value),
+      addressCount: 3,
+    });
+    lastElectrumWallet = kit.electrum;
+    lastHdWallet = kit.bip39;
+    $('bk-wallet-in').value = JSON.stringify(kit, null, 2);
+    renderJson('el-output', kit);
+    toast('Future-Proof Recovery Kit created & loaded in Backup tab');
+  } catch (e) {
+    toast(e.message, true);
+  }
+});
+
+$('btn-el-detect').addEventListener('click', async () => {
+  try {
+    renderJson('el-output', await api('/api/electrum/detect', { mnemonic: $('el-mnemonic-in').value }));
+  } catch (e) {
+    toast(e.message, true);
+  }
+});
+
+$('btn-el-paper').addEventListener('click', async () => {
+  if (!lastElectrumWallet) return toast('Generate an Electrum wallet first', true);
+  const first = lastElectrumWallet.receiveAddresses[0];
+  const { html } = await api('/api/backup/paper-wallet', {
+    title: `Electrum ${lastElectrumWallet.standard}`,
+    network: lastElectrumWallet.network,
+    addressType: lastElectrumWallet.addressType.toUpperCase(),
+    address: first.address,
+    publicKey: first.publicKeyHex,
+    derivationPath: first.path,
+    secretLabel: 'First Receiving Private Key (WIF)',
+    secretValue: first.wif,
+    mnemonicLabel: `Electrum v2+ Seed (prefix ${lastElectrumWallet.seedPrefix} — leave BIP39 unchecked)`,
+    mnemonic: lastElectrumWallet.mnemonic,
+    descriptor: lastElectrumWallet.receiveDescriptor,
+  });
+  openPaperWalletHtml(html);
+});
+
+$('btn-el-compare').addEventListener('click', async () => {
+  renderJson('el-output', await api('/api/electrum/compare'));
+});
+
+$('btn-el-open-wiki').addEventListener('click', () => {
+  activeWikiCategory = 'overview';
+  renderWikiCategories();
+  renderWikiArticles();
+  switchTab('wiki');
+});
+
+// --- HD WALLET (BIP-39) ---
 function renderHdWallet(wallet) {
   const out = $('hd-output');
   clearEl(out);
@@ -123,45 +354,41 @@ function renderHdWallet(wallet) {
   }
 
   const card = mk('div', { className: 'card' });
-  const header = mk('div', { className: 'acct-header' }, [
-    mk('div', { className: 'acct-title', text: `BIP-39 Seed Phrase (${wallet.wordCount} words — ${wallet.mnemonicLanguage})` }),
-    copyBtn(wallet.mnemonic, 'Copy Seed Phrase'),
-  ]);
-  card.appendChild(header);
+  card.appendChild(
+    mk('div', { className: 'acct-header' }, [
+      mk('div', { className: 'acct-title', text: `BIP-39 Seed Phrase (${wallet.wordCount} words — ${wallet.mnemonicLanguage})` }),
+      copyBtn(wallet.mnemonic, 'Copy Seed Phrase'),
+    ]),
+  );
 
   const grid = mk('div', { className: hideSecrets ? 'word-grid masked' : 'word-grid' });
   wallet.mnemonic.split(' ').forEach((w, i) => {
-    grid.appendChild(mk('div', { className: 'word-chip' }, [
-      mk('span', { className: 'idx', text: String(i + 1) }),
-      mk('span', { text: w }),
-    ]));
+    grid.appendChild(mk('div', { className: 'word-chip' }, [mk('span', { className: 'idx', text: String(i + 1) }), mk('span', { text: w })]));
   });
   card.appendChild(grid);
 
   const table = mk('table', { className: 'kv-table mt' });
-  const rows = [
+  for (const [k, v, sec] of [
     ['Network', wallet.network, false],
     ['Entropy Source', wallet.entropySource, false],
     ['Master Fingerprint', wallet.masterFingerprint, false],
     ['BIP-39 Seed (512-bit)', wallet.seedHex, true],
     ['Root Extended Private Key', wallet.rootXprv, true],
     ['Root Extended Public Key', wallet.rootXpub, false],
-  ];
-  for (const [k, v, sec] of rows) {
-    table.appendChild(mk('tr', {}, [
-      mk('th', { text: k }),
-      mk('td', { className: sec ? secretClass : '', text: v }),
-    ]));
+  ]) {
+    table.appendChild(mk('tr', {}, [mk('th', { text: k }), mk('td', { className: sec ? secretClass : '', text: v })]));
   }
   card.appendChild(table);
   out.appendChild(card);
 
   for (const acct of Object.values(wallet.accounts)) {
     const ab = mk('div', { className: 'acct-block' });
-    ab.appendChild(mk('div', { className: 'acct-header' }, [
-      mk('div', { className: 'acct-title', text: `${acct.standard} — ${acct.addressType.toUpperCase()} (${acct.accountPath})` }),
-      copyBtn(acct.slip0132Pub, `Copy ${acct.slip0132PubPrefix}`),
-    ]));
+    ab.appendChild(
+      mk('div', { className: 'acct-header' }, [
+        mk('div', { className: 'acct-title', text: `${acct.standard} — ${acct.addressType.toUpperCase()} (${acct.accountPath})` }),
+        copyBtn(acct.slip0132Pub, `Copy ${acct.slip0132PubPrefix}`),
+      ]),
+    );
     const metaTbl = mk('table', { className: 'kv-table' });
     metaTbl.appendChild(mk('tr', {}, [mk('th', { text: acct.slip0132PubPrefix }), mk('td', { text: acct.slip0132Pub })]));
     metaTbl.appendChild(mk('tr', {}, [mk('th', { text: 'Receive Descriptor' }), mk('td', { text: acct.receiveDescriptor })]));
@@ -169,20 +396,21 @@ function renderHdWallet(wallet) {
 
     const addrTbl = mk('table', { className: 'kv-table mt' });
     for (const a of acct.addresses) {
-      addrTbl.appendChild(mk('tr', {}, [
-        mk('th', { text: `#${a.index} (${a.path})` }),
-        mk('td', {}, [
-          mk('div', {}, [mk('strong', { text: a.address }), ' ', copyBtn(a.address, 'Copy')]),
-          mk('div', { className: secretClass, text: `WIF: ${a.wif}` }),
+      addrTbl.appendChild(
+        mk('tr', {}, [
+          mk('th', { text: `#${a.index} (${a.path})` }),
+          mk('td', {}, [
+            mk('div', {}, [mk('strong', { text: a.address }), ' ', copyBtn(a.address, 'Copy')]),
+            mk('div', { className: secretClass, text: `WIF: ${a.wif}` }),
+          ]),
         ]),
-      ]));
+      );
     }
     ab.appendChild(addrTbl);
     out.appendChild(ab);
   }
 }
 
-// --- HD WALLET HANDLERS ---
 $('btn-hd-generate').addEventListener('click', async () => {
   try {
     lastHdWallet = await api('/api/wallet/hd', {
@@ -198,7 +426,7 @@ $('btn-hd-generate').addEventListener('click', async () => {
       physicalMode: $('hd-phys-mode').value,
     });
     renderHdWallet(lastHdWallet);
-    toast('HD wallet generated locally');
+    toast('BIP-39 HD wallet generated locally');
   } catch (err) {
     toast(err.message, true);
   }
@@ -245,7 +473,7 @@ $('btn-hd-paper').addEventListener('click', async () => {
 $('btn-hd-send-backup').addEventListener('click', () => {
   if (!lastHdWallet) return toast('Generate an HD wallet first', true);
   $('bk-wallet-in').value = JSON.stringify(lastHdWallet, null, 2);
-  document.querySelector('[data-tab="backup"]').click();
+  switchTab('backup');
   toast('Wallet loaded into Encrypted Backup tab');
 });
 
@@ -279,22 +507,21 @@ async function runSingle(mode = 'normal') {
       ['Fingerprint', w.publicKey.fingerprint, false],
     ];
     for (const [k, v, sec] of rows) {
-      tbl.appendChild(mk('tr', {}, [
-        mk('th', { text: k }),
-        mk('td', { className: sec ? 'secret-text' : '' }, [v, ' ', copyBtn(v, 'Copy')]),
-      ]));
+      tbl.appendChild(mk('tr', {}, [mk('th', { text: k }), mk('td', { className: sec ? 'secret-text' : '' }, [v, ' ', copyBtn(v, 'Copy')])]));
     }
     card.appendChild(tbl);
     card.appendChild(mk('h3', { text: 'All Derived Address Types' }));
     const at = mk('table', { className: 'kv-table' });
     for (const a of Object.values(w.addresses)) {
-      at.appendChild(mk('tr', {}, [
-        mk('th', { text: a.label }),
-        mk('td', {}, [
-          a.address ? mk('div', {}, [mk('strong', { text: a.address }), ' ', copyBtn(a.address, 'Copy')]) : mk('div', { text: '(raw script only — no Base58/Bech32 address)' }),
-          mk('div', { text: `Descriptor: ${a.descriptor}` }),
+      at.appendChild(
+        mk('tr', {}, [
+          mk('th', { text: a.label }),
+          mk('td', {}, [
+            a.address ? mk('div', {}, [mk('strong', { text: a.address }), ' ', copyBtn(a.address, 'Copy')]) : mk('div', { text: '(raw script only — no Base58/Bech32 address)' }),
+            mk('div', { text: `Descriptor: ${a.descriptor}` }),
+          ]),
         ]),
-      ]));
+      );
     }
     card.appendChild(at);
     out.appendChild(card);
@@ -416,6 +643,7 @@ $('btn-ms-fromkeys').addEventListener('click', async () => {
 // --- BACKUP / BIP-38 / SHAMIR ---
 $('btn-bk-encrypt').addEventListener('click', async () => {
   try {
+    toast('Encrypting with scrypt + AES-256-GCM...');
     const wallet = JSON.parse($('bk-wallet-in').value);
     const res = await api('/api/backup/encrypt', {
       wallet,
@@ -598,7 +826,7 @@ $('btn-van-check').addEventListener('click', async () => {
 
 $('btn-van-gen').addEventListener('click', async () => {
   try {
-    toast('Searching across worker threads...');
+    toast('Searching locally in browser...');
     renderJson('van-output', await api('/api/vanity/generate', {
       pattern: $('van-pattern').value,
       addressType: $('van-type').value,

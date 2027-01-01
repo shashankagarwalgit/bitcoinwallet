@@ -17,12 +17,13 @@ import {
   inspectAddress,
   deriveAllAddressesFromPubkey,
 } from '../src/addresses.js';
+import { createRootNode, derivePath, deriveWatchOnlyFromXpub, generateFullHDWallet } from '../src/hd.js';
 import {
-  createRootNode,
-  derivePath,
-  deriveWatchOnlyFromXpub,
-  generateFullHDWallet,
-} from '../src/hd.js';
+  generateElectrumWallet,
+  detectElectrumSeedType,
+  buildFutureProofRecoveryKit,
+  getFutureProofComparison,
+} from '../src/electrum.js';
 import { deriveBip85Mnemonic, deriveBip85Wif, deriveBip85Xprv, deriveBip85Hex } from '../src/bip85.js';
 import { encryptBip38, decryptBip38 } from '../src/bip38.js';
 import { generateMultisigVault, deriveMultisigFromXpubs, createMultisigAddress } from '../src/multisig.js';
@@ -447,6 +448,50 @@ program
     });
     printJson(derivePath(rootInfo, opts.path || "m/84'/0'/0'/0/0", opts.type || 'p2wpkh'));
   });
+
+const electrumCmd = program
+  .command('electrum')
+  .description('Future-proof Electrum v2+ versioned seeds (zero BIP-39 deprecation warnings in Electrum)');
+electrumCmd
+  .command('generate')
+  .description('Generate or restore an Electrum v2+ Native SegWit (100) or Standard (01) wallet')
+  .option('-t, --type <seedType>', 'segwit (prefix 100) | standard (prefix 01)', 'segwit')
+  .option('-w, --words <count>', '12 (132-bit) | 24 (264-bit)', '12')
+  .option('-m, --mnemonic <phrase>', 'Restore existing Electrum versioned seed')
+  .option('-p, --passphrase <pass>', 'Optional Electrum seed extension', '')
+  .option('-n, --network <net>', 'mainnet | testnet | signet | regtest', 'mainnet')
+  .option('-c, --count <num>', 'Addresses per chain', '5')
+  .option('--extra-entropy <str>', 'Mix extra entropy with OS CSPRNG')
+  .action((opts) => {
+    printJson(
+      generateElectrumWallet({
+        seedType: opts.type,
+        words: Number(opts.words),
+        mnemonic: opts.mnemonic,
+        passphrase: opts.passphrase,
+        network: opts.network,
+        addressCount: Number(opts.count),
+        extraEntropy: opts.extraEntropy,
+      }),
+    );
+  });
+electrumCmd
+  .command('detect <phrase>')
+  .description('Detect whether a seed phrase is Electrum (100/01/101/102) or BIP-39-only')
+  .action((phrase) => printJson(detectElectrumSeedType(phrase)));
+electrumCmd
+  .command('recovery-kit')
+  .description('Generate Future-Proof Recovery Kit (Electrum SegWit + BIP-39 24w + BIP-380 Output Descriptors)')
+  .option('-n, --network <net>', 'mainnet | testnet | signet | regtest', 'mainnet')
+  .option('-p, --passphrase <pass>', 'Optional passphrase', '')
+  .option('-c, --count <num>', 'Addresses per standard', '3')
+  .action((opts) => {
+    printJson(buildFutureProofRecoveryKit({ network: opts.network, passphrase: opts.passphrase, addressCount: Number(opts.count) }));
+  });
+electrumCmd
+  .command('compare')
+  .description('Explain Electrum v2 seeds vs BIP-39 vs Output Descriptors vs Taproot')
+  .action(() => printJson(getFutureProofComparison()));
 
 program
   .command('bip85')

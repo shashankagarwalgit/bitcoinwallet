@@ -3,7 +3,7 @@ import * as wif from 'wif';
 import { ecc, ECPair, SECP256K1_N } from './ecc.js';
 import { getNetwork, VERSION_PREFIX_MAP, getSlip0132ByPrefix } from './networks.js';
 import { sha256, hash160, computeTaprootTweak } from './algorithms.js';
-import { secureRandomBytes, wipeBytes } from './security.js';
+import { secureRandomBytes, wipeBytes } from './security-core.js';
 import {
   bytesToHex,
   hexToBytes,

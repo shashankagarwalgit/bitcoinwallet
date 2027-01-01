@@ -1,8 +1,11 @@
-import { createHash, createHmac, pbkdf2Sync } from 'node:crypto';
+import { sha256 as nobleSha256, sha512 as nobleSha512 } from '@noble/hashes/sha2.js';
+import { ripemd160 as nobleRipemd160 } from '@noble/hashes/legacy.js';
+import { hmac } from '@noble/hashes/hmac.js';
+import { pbkdf2 } from '@noble/hashes/pbkdf2.js';
 import bs58 from 'bs58';
 import bs58check from 'bs58check';
 import { bech32, bech32m } from 'bech32';
-import { bitcoin, ecc, SECP256K1_PARAMS } from './ecc.js';
+import { ecc, SECP256K1_PARAMS } from './ecc.js';
 import {
   toBytes,
   bytesToHex,
@@ -32,41 +35,41 @@ function parseInputBytes(data, encoding = 'utf8') {
   return utf8ToBytes(data);
 }
 
-/** SHA-256 */
+/** SHA-256 (isomorphic) */
 export function sha256(data) {
-  return toBytes(bitcoin.crypto.sha256(toBytes(data)));
+  return nobleSha256(toBytes(data));
 }
 
-/** Double SHA-256 (HASH256) */
+/** Double SHA-256 (HASH256, isomorphic) */
 export function hash256(data) {
-  return toBytes(bitcoin.crypto.hash256(toBytes(data)));
+  return nobleSha256(nobleSha256(toBytes(data)));
 }
 
-/** RIPEMD-160 (via @noble/hashes inside bitcoinjs-lib, immune to OpenSSL 3 legacy provider issues) */
+/** RIPEMD-160 (isomorphic via @noble/hashes, immune to OpenSSL 3 legacy provider issues) */
 export function ripemd160(data) {
-  return toBytes(bitcoin.crypto.ripemd160(toBytes(data)));
+  return nobleRipemd160(toBytes(data));
 }
 
-/** HASH160 = RIPEMD160(SHA256(data)) */
+/** HASH160 = RIPEMD160(SHA256(data)) (isomorphic) */
 export function hash160(data) {
-  return toBytes(bitcoin.crypto.hash160(toBytes(data)));
+  return nobleRipemd160(nobleSha256(toBytes(data)));
 }
 
-/** SHA-512 */
+/** SHA-512 (isomorphic) */
 export function sha512(data) {
-  return new Uint8Array(createHash('sha512').update(toBytes(data)).digest());
+  return nobleSha512(toBytes(data));
 }
 
-/** HMAC-SHA512 (used by BIP-32) */
+/** HMAC-SHA512 (used by BIP-32, BIP-85, and Electrum seed version prefix) */
 export function hmacSha512(key, data) {
-  return new Uint8Array(createHmac('sha512', toBytes(key)).update(toBytes(data)).digest());
+  return hmac(nobleSha512, toBytes(key), toBytes(data));
 }
 
-/** PBKDF2-HMAC-SHA512 (used by BIP-39) */
+/** PBKDF2-HMAC-SHA512 (used by BIP-39 and Electrum seed stretching) */
 export function pbkdf2Sha512(password, salt, iterations = 2048, keyLen = 64) {
   const pwd = typeof password === 'string' ? utf8ToBytes(password) : toBytes(password);
   const slt = typeof salt === 'string' ? utf8ToBytes(salt) : toBytes(salt);
-  return new Uint8Array(pbkdf2Sync(pwd, slt, iterations, keyLen, 'sha512'));
+  return pbkdf2(nobleSha512, pwd, slt, { c: iterations, dkLen: keyLen });
 }
 
 /**

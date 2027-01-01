@@ -1,5 +1,5 @@
 /**
- * btc-wallet-generator programmatic API barrel export.
+ * btc-wallet-generator programmatic API barrel export (Node.js).
  */
 
 export * from './networks.js';
@@ -7,6 +7,7 @@ export * from './utils.js';
 export * from './security.js';
 export * from './algorithms.js';
 export * from './mnemonic.js';
+export * from './electrum.js';
 export * from './keys.js';
 export * from './addresses.js';
 export * from './hd.js';
