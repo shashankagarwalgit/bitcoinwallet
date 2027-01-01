@@ -1,0 +1,12 @@
+node_modules/
+*.btcwallet.json
+*.wallet.json
+*.backup.json
+*.pem
+*.key
+.env
+.DS_Store
+Thumbs.db
+tmp/
+dist/
+coverage/

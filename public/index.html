@@ -1,0 +1,532 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="btc-token" content="__SESSION_TOKEN__">
+  <title>BTC Wallet Lab — Offline Bitcoin Wallet Generator</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo">&#8383;</div>
+      <div>
+        <h1>BTC Wallet Lab</h1>
+        <p class="subtitle">Offline Node.js Bitcoin Wallet Generator &bull; Localhost 127.0.0.1 Only</p>
+      </div>
+    </div>
+    <div class="topbar-controls">
+      <span class="pill offline-pill" title="Bound strictly to 127.0.0.1 with strict CSP and zero external calls">OFFLINE &bull; AIR-GAP READY</span>
+      <select id="global-network" class="select-sm" title="Global Bitcoin Network">
+        <option value="mainnet">Mainnet</option>
+        <option value="testnet">Testnet (3/4)</option>
+        <option value="signet">Signet</option>
+        <option value="regtest">Regtest</option>
+      </select>
+    </div>
+  </header>
+
+  <nav class="tabs" id="tabs">
+    <button class="tab active" data-tab="hd">HD Wallet</button>
+    <button class="tab" data-tab="single">Single Key &amp; Addresses</button>
+    <button class="tab" data-tab="inspect">Inspect &amp; BIP-85</button>
+    <button class="tab" data-tab="multisig">Multisig Vault</button>
+    <button class="tab" data-tab="backup">Backup / BIP-38 / Shamir</button>
+    <button class="tab" data-tab="signing">Sign / Verify &amp; PSBT</button>
+    <button class="tab" data-tab="algo">Algorithms / QR / Vanity</button>
+  </nav>
+
+  <main class="container">
+    <!-- TAB 1: HD WALLET -->
+    <section class="panel active" id="tab-hd">
+      <div class="card">
+        <h2>HD Wallet Generator (BIP-39 + BIP-32 + BIP-44 / 49 / 84 / 86)</h2>
+        <div class="grid-4">
+          <label>Words
+            <select id="hd-words">
+              <option value="24" selected>24 words (256-bit)</option>
+              <option value="21">21 words (224-bit)</option>
+              <option value="18">18 words (192-bit)</option>
+              <option value="15">15 words (160-bit)</option>
+              <option value="12">12 words (128-bit)</option>
+            </select>
+          </label>
+          <label>Language
+            <select id="hd-lang"></select>
+          </label>
+          <label>Account Index
+            <input id="hd-account" type="number" min="0" value="0">
+          </label>
+          <label>Addresses / Standard
+            <input id="hd-count" type="number" min="1" max="50" value="5">
+          </label>
+        </div>
+        <div class="grid-2 mt">
+          <label>Optional BIP-39 Passphrase (25th word)
+            <input id="hd-passphrase" type="password" placeholder="Leave blank for none">
+          </label>
+          <label>Optional Extra Entropy (mixed with OS CSPRNG)
+            <input id="hd-extra-entropy" type="text" placeholder="Any random text / dice rolls (only adds entropy)">
+          </label>
+        </div>
+        <div class="grid-2 mt">
+          <label>Restore Existing Mnemonic (optional)
+            <textarea id="hd-mnemonic-in" rows="2" placeholder="Paste 12-24 word BIP-39 phrase to restore..."></textarea>
+          </label>
+          <label>Physical Dice / Coin Input (deterministic, optional)
+            <div class="inline-row">
+              <select id="hd-phys-mode" class="select-sm">
+                <option value="dice">Dice (1-6)</option>
+                <option value="coin">Coin (H/T/0/1)</option>
+                <option value="hex">Hex</option>
+              </select>
+              <input id="hd-phys-input" type="text" placeholder="e.g. 123456123456...">
+            </div>
+          </label>
+        </div>
+        <div class="actions mt">
+          <button class="btn primary" id="btn-hd-generate">Generate / Derive HD Wallet</button>
+          <button class="btn" id="btn-hd-toggle-secrets">Hide/Show Secrets</button>
+          <button class="btn" id="btn-hd-watchonly">Export Watch-Only JSON</button>
+          <button class="btn" id="btn-hd-csv">Export BIP-84 CSV</button>
+          <button class="btn" id="btn-hd-paper">Printable Paper Wallet</button>
+          <button class="btn" id="btn-hd-send-backup">Send to Encrypted Backup</button>
+        </div>
+      </div>
+      <div id="hd-output" class="mt"></div>
+    </section>
+
+    <!-- TAB 2: SINGLE KEY & ALL ADDRESSES -->
+    <section class="panel" id="tab-single">
+      <div class="card">
+        <h2>Single Private / Public Key &amp; All Address Types</h2>
+        <div class="grid-2">
+          <label>Import Private Key (Hex, WIF, Decimal, Binary, or Mini Key — leave blank for CSPRNG)
+            <input id="single-key-in" type="text" placeholder="Leave blank to generate fresh CSPRNG key">
+          </label>
+          <label>Optional Extra Entropy (for fresh CSPRNG key)
+            <input id="single-extra-entropy" type="text" placeholder="Optional entropy mix">
+          </label>
+        </div>
+        <div class="actions mt">
+          <button class="btn primary" id="btn-single-gen">Generate / Derive All Formats</button>
+          <button class="btn" id="btn-single-mini">Generate Casascius Mini Key (S...)</button>
+          <button class="btn" id="btn-single-paper">Printable Paper Wallet</button>
+        </div>
+      </div>
+      <div id="single-output" class="mt"></div>
+    </section>
+
+    <!-- TAB 3: INSPECT / CONVERT / WATCH-ONLY / BIP-85 -->
+    <section class="panel" id="tab-inspect">
+      <div class="grid-2">
+        <div class="card">
+          <h2>Universal Address / Key / xpub Inspector</h2>
+          <label>Paste Bitcoin Address, Public Key, Private Key/WIF, or Extended Key (xpub/ypub/zpub/...)
+            <textarea id="inspect-in" rows="3" placeholder="bc1q... / bc1p... / 1... / 3... / xpub... / zpub... / K... / 02..."></textarea>
+          </label>
+          <div class="actions mt">
+            <button class="btn primary" id="btn-inspect-addr">Inspect Address</button>
+            <button class="btn" id="btn-inspect-pub">Inspect PubKey</button>
+            <button class="btn" id="btn-inspect-priv">Inspect PrivKey/WIF</button>
+            <button class="btn" id="btn-inspect-xkey">Inspect xpub/xprv</button>
+          </div>
+          <div id="inspect-output" class="mt"></div>
+        </div>
+
+        <div class="card">
+          <h2>SLIP-0132 Extended Key Converter &amp; Watch-Only</h2>
+          <label>Extended Key (xpub, ypub, zpub, Ypub, Zpub, tpub, upub, vpub...)
+            <textarea id="xkey-in" rows="2" placeholder="xpub6... or zpub6..."></textarea>
+          </label>
+          <div class="grid-3 mt">
+            <label>Target Prefix
+              <select id="xkey-target">
+                <option value="xpub">xpub (BIP-44)</option>
+                <option value="ypub">ypub (BIP-49)</option>
+                <option value="zpub" selected>zpub (BIP-84)</option>
+                <option value="Ypub">Ypub (BIP-48)</option>
+                <option value="Zpub">Zpub (BIP-48)</option>
+                <option value="tpub">tpub (Testnet)</option>
+                <option value="upub">upub (Testnet)</option>
+                <option value="vpub">vpub (Testnet)</option>
+              </select>
+            </label>
+            <label>Watch-Only Count
+              <input id="wo-count" type="number" min="1" max="100" value="10">
+            </label>
+            <label>Chain
+              <select id="wo-change">
+                <option value="0">0 — Receive</option>
+                <option value="1">1 — Change</option>
+              </select>
+            </label>
+          </div>
+          <div class="actions mt">
+            <button class="btn primary" id="btn-xkey-convert">Convert Prefix</button>
+            <button class="btn" id="btn-wo-derive">Derive Watch-Only Addresses</button>
+          </div>
+          <div id="xkey-output" class="mt"></div>
+        </div>
+      </div>
+
+      <div class="card mt">
+        <h2>BIP-39 Mnemonic Validator &amp; BIP-85 Deterministic Child Entropy</h2>
+        <label>BIP-39 Mnemonic Phrase
+          <textarea id="mnem-val-in" rows="2" placeholder="Enter 12-24 words to validate, check typos, inspect entropy, or derive BIP-85 children"></textarea>
+        </label>
+        <div class="grid-4 mt">
+          <label>BIP-39 Passphrase
+            <input id="mnem-val-pass" type="password" placeholder="Optional">
+          </label>
+          <label>BIP-85 App
+            <select id="bip85-app">
+              <option value="bip39">Child BIP-39 Mnemonic</option>
+              <option value="wif">Child WIF Key</option>
+              <option value="xprv">Child BIP-32 XPRV</option>
+              <option value="hex">Raw Hex Entropy</option>
+            </select>
+          </label>
+          <label>Words / Bytes
+            <select id="bip85-size">
+              <option value="12">12 words / 16B</option>
+              <option value="18">18 words / 24B</option>
+              <option value="24">24 words / 32B</option>
+            </select>
+          </label>
+          <label>Child Index
+            <input id="bip85-index" type="number" min="0" value="0">
+          </label>
+        </div>
+        <div class="actions mt">
+          <button class="btn primary" id="btn-mnem-validate">Validate Mnemonic + Seed</button>
+          <button class="btn" id="btn-bip85-derive">Derive BIP-85 Child</button>
+        </div>
+        <div id="mnem-output" class="mt"></div>
+      </div>
+    </section>
+
+    <!-- TAB 4: MULTISIG VAULT -->
+    <section class="panel" id="tab-multisig">
+      <div class="card">
+        <h2>M-of-N Multisig Vault Generator (BIP-48 / BIP-67 / BSMS / Tapscript multi_a)</h2>
+        <div class="grid-4">
+          <label>Required (M)
+            <input id="ms-m" type="number" min="1" max="15" value="2">
+          </label>
+          <label>Total Cosigners (N)
+            <input id="ms-n" type="number" min="2" max="15" value="3">
+          </label>
+          <label>Script Type
+            <select id="ms-type">
+              <option value="p2wsh" selected>P2WSH Native SegWit (bc1q...)</option>
+              <option value="p2sh-p2wsh">P2SH-P2WSH Wrapped SegWit (3...)</option>
+              <option value="p2sh">P2SH Legacy Multisig (3...)</option>
+              <option value="p2tr-multi-a">P2TR multi_a Tapscript (bc1p...)</option>
+            </select>
+          </label>
+          <label>Addresses Count
+            <input id="ms-count" type="number" min="1" max="25" value="5">
+          </label>
+        </div>
+        <label class="checkbox-row mt">
+          <input id="ms-sort" type="checkbox" checked>
+          <span>Apply BIP-67 deterministic lexicographical key sorting (recommended)</span>
+        </label>
+        <div class="actions mt">
+          <button class="btn primary" id="btn-ms-generate">Generate Fresh M-of-N Vault (New Cosigners)</button>
+          <button class="btn" id="btn-ms-watchonly">Export Watch-Only / Coordinator JSON</button>
+        </div>
+        <hr class="sep">
+        <h3>Or Coordinate From Existing Pubkeys / xpubs / Zpubs (one per line)</h3>
+        <textarea id="ms-keys-in" rows="3" placeholder="Paste compressed public keys OR xpub/Ypub/Zpub/tpub/Vpub extended keys, one per line..."></textarea>
+        <div class="actions mt">
+          <button class="btn" id="btn-ms-fromkeys">Build Multisig From Keys</button>
+        </div>
+      </div>
+      <div id="ms-output" class="mt"></div>
+    </section>
+
+    <!-- TAB 5: BACKUP / BIP-38 / SHAMIR -->
+    <section class="panel" id="tab-backup">
+      <div class="card">
+        <h2>Encrypted Wallet Vault Backup (AES-256-GCM + scrypt)</h2>
+        <div class="grid-2">
+          <div>
+            <label>Wallet JSON to Encrypt (auto-populated from HD / Multisig tabs)
+              <textarea id="bk-wallet-in" rows="5" placeholder='{"mnemonic":"..."}'></textarea>
+            </label>
+            <div class="grid-2 mt">
+              <label>Encryption Password
+                <input id="bk-enc-pass" type="password" placeholder="Strong passphrase">
+              </label>
+              <label>Backup Label (optional)
+                <input id="bk-label" type="text" placeholder="e.g. Cold Storage 2027">
+              </label>
+            </div>
+            <div class="actions mt">
+              <button class="btn primary" id="btn-bk-encrypt">Encrypt &amp; Generate Envelope</button>
+              <button class="btn" id="btn-bk-download">Download .btcwallet.json</button>
+            </div>
+          </div>
+          <div>
+            <label>Encrypted Vault JSON Envelope to Decrypt
+              <textarea id="bk-env-in" rows="5" placeholder='Paste .btcwallet.json content...'></textarea>
+            </label>
+            <label class="mt">Decryption Password
+              <input id="bk-dec-pass" type="password" placeholder="Password used to encrypt">
+            </label>
+            <div class="actions mt">
+              <button class="btn primary" id="btn-bk-decrypt">Decrypt &amp; Verify Integrity</button>
+            </div>
+          </div>
+        </div>
+        <div id="bk-output" class="mt"></div>
+      </div>
+
+      <div class="grid-2 mt">
+        <div class="card">
+          <h2>BIP-38 Passphrase-Protected Keys (6P...)</h2>
+          <label>Private Key (WIF / Hex) OR Encrypted 6P... Key
+            <input id="b38-key" type="text" placeholder="5... / K... / L... / hex / 6P...">
+          </label>
+          <label class="mt">BIP-38 Passphrase
+            <input id="b38-pass" type="password" placeholder="Passphrase (scrypt N=16384 r=8 p=8)">
+          </label>
+          <div class="actions mt">
+            <button class="btn primary" id="btn-b38-enc">Encrypt to 6P...</button>
+            <button class="btn" id="btn-b38-dec">Decrypt 6P...</button>
+          </div>
+          <div id="b38-output" class="mt"></div>
+        </div>
+
+        <div class="card">
+          <h2>Shamir Secret Sharing (GF(256), BSM1 Checksummed)</h2>
+          <label>Secret to Split (seed phrase, WIF, or text)
+            <textarea id="sss-secret" rows="2" placeholder="Paste BIP-39 phrase or private key..."></textarea>
+          </label>
+          <div class="grid-2 mt">
+            <label>Threshold (M)
+              <input id="sss-m" type="number" min="2" max="255" value="2">
+            </label>
+            <label>Total Shares (N)
+              <input id="sss-n" type="number" min="2" max="255" value="3">
+            </label>
+          </div>
+          <div class="actions mt">
+            <button class="btn primary" id="btn-sss-split">Split Into Shares</button>
+          </div>
+          <label class="mt">Shares to Reconstruct (one per line)
+            <textarea id="sss-shares-in" rows="3" placeholder="BSM1-2-3-1-..."></textarea>
+          </label>
+          <div class="actions mt">
+            <button class="btn" id="btn-sss-reconstruct">Reconstruct Secret</button>
+          </div>
+          <div id="sss-output" class="mt"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 6: SIGN / VERIFY & PSBT -->
+    <section class="panel" id="tab-signing">
+      <div class="card">
+        <h2>Message Signing &amp; Verification (BIP-137 / BIP-340 Schnorr / ECDSA)</h2>
+        <div class="grid-3">
+          <label>Scheme
+            <select id="sig-scheme">
+              <option value="bip137" selected>BIP-137 Bitcoin Message</option>
+              <option value="schnorr">BIP-340 Schnorr (64B)</option>
+              <option value="ecdsa">Raw ECDSA (secp256k1)</option>
+            </select>
+          </label>
+          <label>Address Type (for BIP-137)
+            <select id="sig-addr-type">
+              <option value="p2wpkh">P2WPKH (bc1q...)</option>
+              <option value="p2sh-p2wpkh">P2SH-P2WPKH (3...)</option>
+              <option value="p2pkh">P2PKH Compressed (1...)</option>
+              <option value="p2pkh-uncompressed">P2PKH Uncompressed (1...)</option>
+            </select>
+          </label>
+          <label>Private Key (WIF or Hex, for signing)
+            <input id="sig-privkey" type="password" placeholder="WIF or 64-char hex">
+          </label>
+        </div>
+        <label class="mt">Message
+          <textarea id="sig-message" rows="2" placeholder="I control this Bitcoin address."></textarea>
+        </label>
+        <div class="grid-2 mt">
+          <label>Address or Public Key (for verification)
+            <input id="sig-target" type="text" placeholder="bc1q... (BIP-137) / 32B x-only (Schnorr) / 33B pubkey (ECDSA)">
+          </label>
+          <label>Signature (Base64 or Hex)
+            <input id="sig-value" type="text" placeholder="Paste signature to verify">
+          </label>
+        </div>
+        <div class="actions mt">
+          <button class="btn primary" id="btn-sig-sign">Sign Message</button>
+          <button class="btn" id="btn-sig-verify">Verify Signature</button>
+        </div>
+        <div id="sig-output" class="mt"></div>
+      </div>
+
+      <div class="grid-2 mt">
+        <div class="card">
+          <h2>Offline PSBT (BIP-174) Inspector &amp; Signer</h2>
+          <label>PSBT (Base64 or Hex)
+            <textarea id="psbt-in" rows="4" placeholder="cHNidP8B..."></textarea>
+          </label>
+          <label class="mt">Private Key (WIF / Hex, only for signing)
+            <input id="psbt-key" type="password" placeholder="Optional — only to sign">
+          </label>
+          <div class="actions mt">
+            <button class="btn primary" id="btn-psbt-inspect">Inspect PSBT</button>
+            <button class="btn" id="btn-psbt-sign">Sign PSBT</button>
+            <button class="btn" id="btn-psbt-finalize">Finalize &amp; Extract Tx</button>
+          </div>
+          <div id="psbt-output" class="mt"></div>
+        </div>
+
+        <div class="card">
+          <h2>Transaction Virtual Size &amp; Fee Estimator</h2>
+          <div class="grid-2">
+            <label>Input Type
+              <select id="fee-in-type">
+                <option value="p2pkh">P2PKH (Legacy, 148 vB)</option>
+                <option value="p2sh-p2wpkh">P2SH-P2WPKH (91 vB)</option>
+                <option value="p2wpkh" selected>P2WPKH (SegWit, 68 vB)</option>
+                <option value="p2tr">P2TR (Taproot, 57.5 vB)</option>
+                <option value="p2sh-multisig">P2SH Multisig</option>
+                <option value="p2sh-p2wsh-multisig">P2SH-P2WSH Multisig</option>
+                <option value="p2wsh-multisig">P2WSH Multisig</option>
+              </select>
+            </label>
+            <label>Fee Rate (sat/vB)
+              <input id="fee-rate" type="number" min="1" value="15">
+            </label>
+            <label>Inputs
+              <input id="fee-inputs" type="number" min="1" value="2">
+            </label>
+            <label>Outputs
+              <input id="fee-outputs" type="number" min="1" value="2">
+            </label>
+          </div>
+          <div class="actions mt">
+            <button class="btn primary" id="btn-fee-est">Estimate Fee</button>
+          </div>
+          <div id="fee-output" class="mt"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 7: ALGORITHMS / QR / VANITY -->
+    <section class="panel" id="tab-algo">
+      <div class="card">
+        <h2>Cryptographic Algorithms Lab</h2>
+        <div class="grid-3">
+          <label>Algorithm
+            <select id="algo-name">
+              <option value="sha256">SHA-256</option>
+              <option value="hash256">HASH256 (Double SHA-256)</option>
+              <option value="ripemd160">RIPEMD-160</option>
+              <option value="hash160" selected>HASH160 (RIPEMD160(SHA256))</option>
+              <option value="sha512">SHA-512</option>
+              <option value="hmac-sha512">HMAC-SHA512</option>
+              <option value="pbkdf2-sha512">PBKDF2-HMAC-SHA512</option>
+              <option value="tagged-hash">BIP-340 Tagged Hash</option>
+              <option value="taproot-tweak">BIP-341 Taproot Tweak</option>
+              <option value="base58check-encode">Base58Check Encode</option>
+              <option value="base58check-decode">Base58Check Decode</option>
+              <option value="bech32-encode">Bech32 Encode (v0)</option>
+              <option value="bech32m-encode">Bech32m Encode (v1)</option>
+              <option value="bech32-decode">Bech32/m Decode</option>
+              <option value="descriptor-checksum">BIP-380 Descriptor Checksum</option>
+              <option value="secp256k1-info">secp256k1 Parameters</option>
+            </select>
+          </label>
+          <label>Input Encoding
+            <select id="algo-enc">
+              <option value="utf8">UTF-8 Text</option>
+              <option value="hex">Hex Bytes</option>
+            </select>
+          </label>
+          <label>Extra Option (Tag / Key / Salt / HRP)
+            <input id="algo-extra" type="text" placeholder="e.g. TapTweak or Bitcoin seed or bc">
+          </label>
+        </div>
+        <label class="mt">Input Data
+          <input id="algo-input" type="text" placeholder="Enter text, hex, address, or descriptor...">
+        </label>
+        <div class="actions mt">
+          <button class="btn primary" id="btn-algo-run">Run Algorithm</button>
+          <button class="btn" id="btn-algo-compare">View Curve &amp; Standard Comparison</button>
+        </div>
+        <div id="algo-output" class="mt"></div>
+      </div>
+
+      <div class="grid-2 mt">
+        <div class="card">
+          <h2>QR Code &amp; BIP-21 Payment URI</h2>
+          <label>Address or Arbitrary Text
+            <input id="qr-text" type="text" placeholder="bc1q...">
+          </label>
+          <div class="grid-3 mt">
+            <label>Amount (BTC, opt)
+              <input id="qr-amount" type="text" placeholder="0.01">
+            </label>
+            <label>Label (opt)
+              <input id="qr-label" type="text" placeholder="Donation">
+            </label>
+            <label>Message (opt)
+              <input id="qr-message" type="text" placeholder="Thanks!">
+            </label>
+          </div>
+          <label class="checkbox-row mt">
+            <input id="qr-bip21" type="checkbox">
+            <span>Format as BIP-21 <code>bitcoin:</code> URI</span>
+          </label>
+          <div class="actions mt">
+            <button class="btn primary" id="btn-qr-gen">Generate QR Code</button>
+          </div>
+          <div id="qr-output" class="mt center"></div>
+        </div>
+
+        <div class="card">
+          <h2>Vanity Address Generator (Multi-Core Workers)</h2>
+          <div class="grid-2">
+            <label>Pattern (excl. 1/3/bc1q/bc1p)
+              <input id="van-pattern" type="text" value="sat" maxlength="6">
+            </label>
+            <label>Address Type
+              <select id="van-type">
+                <option value="p2wpkh">P2WPKH (Bech32)</option>
+                <option value="p2tr">P2TR (Taproot)</option>
+                <option value="p2pkh">P2PKH (Base58)</option>
+                <option value="p2sh-p2wpkh">P2SH-P2WPKH (Base58)</option>
+              </select>
+            </label>
+            <label>Match Mode
+              <select id="van-mode">
+                <option value="prefix">Prefix</option>
+                <option value="suffix">Suffix</option>
+                <option value="contains">Contains</option>
+              </select>
+            </label>
+            <label>Max Attempts
+              <input id="van-max" type="number" min="1000" max="1000000" value="250000">
+            </label>
+          </div>
+          <div class="actions mt">
+            <button class="btn" id="btn-van-check">Estimate Difficulty</button>
+            <button class="btn primary" id="btn-van-gen">Generate Vanity Address</button>
+          </div>
+          <div id="van-output" class="mt"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div id="toast" class="toast hidden"></div>
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,56 @@
+{
+  "name": "btc-wallet-generator",
+  "version": "1.0.0",
+  "description": "Comprehensive offline-first Bitcoin wallet generator in Node.js: all address types (P2PKH, P2SH-P2WPKH, P2WPKH, P2TR), BIP-32/38/39/44/48/49/67/84/85/86/137/174/340/380, multisig, encrypted backups, Shamir secret sharing, PSBT, QR codes, vanity generator, CLI & local air-gapped Web UI.",
+  "type": "module",
+  "main": "./src/index.js",
+  "exports": {
+    ".": "./src/index.js"
+  },
+  "bin": {
+    "btc-wallet": "./bin/btc-wallet.js"
+  },
+  "engines": {
+    "node": ">=20.19.0"
+  },
+  "scripts": {
+    "start": "node bin/btc-wallet.js",
+    "cli": "node bin/btc-wallet.js",
+    "web": "node bin/btc-wallet.js serve",
+    "test": "node --test tests/*.test.js"
+  },
+  "keywords": [
+    "bitcoin",
+    "wallet",
+    "bip39",
+    "bip32",
+    "bip44",
+    "bip49",
+    "bip84",
+    "bip85",
+    "bip86",
+    "bip38",
+    "taproot",
+    "segwit",
+    "multisig",
+    "psbt",
+    "shamir",
+    "schnorr",
+    "offline"
+  ],
+  "license": "MIT",
+  "dependencies": {
+    "@bitcoinerlab/secp256k1": "^2.0.0",
+    "@inquirer/prompts": "^8.8.2",
+    "@scure/bip39": "^2.5.0",
+    "bech32": "^2.0.0",
+    "bip32": "^5.0.1",
+    "bitcoinjs-lib": "^7.0.5",
+    "bs58": "^6.0.0",
+    "bs58check": "^4.0.0",
+    "commander": "^15.1.0",
+    "ecpair": "^3.0.2",
+    "qrcode": "^1.5.4",
+    "wif": "^5.0.0"
+  }
+}
